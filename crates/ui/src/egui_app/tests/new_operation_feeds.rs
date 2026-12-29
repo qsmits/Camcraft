@@ -106,9 +106,9 @@ fn the_graph_gives_the_port_that_was_edited() {
         st.debug_op_graph = true;
         st.pending.push_back(CommandKind::Select(Some("P".into())));
         st.drain_actions();
-        // A window in which the graph stands in its full size: a click finds the small field.
-        let mut h = super::op_graph_edit::graph_in(st, egui::Vec2::new(3600.0, 1800.0));
-        super::op_graph_edit::type_into(&mut h, label, text);
+        let mut h = super::op_graph_edit::graph(st);
+        // A wire of the graph lies over the middle of the plunge feed field and takes a click there.
+        super::op_graph_edit::type_at(&mut h, label, text, 0.85);
         h.state_mut().drain_actions();
         assert_eq!(feeds(h.state(), "P"), want, "{label}: {}", *h.state().status);
         assert_eq!(fast(h.state_mut()), then, "{label}, then a faster tool");
