@@ -3,7 +3,7 @@
 //! Provenance: our own UI adapter for CamCraft's EditOperationParams command.
 
 use camcraft_app::commands::{ApplyCuttingData, EditOperationParams};
-use camcraft_app::{model, units};
+use camcraft_app::{model, open_feeds::OpenFeeds, operation::OpParams, units};
 
 use super::{ErrorScope, State};
 
@@ -39,6 +39,17 @@ impl State {
                 *self.status = if in_tool { format!("{pair} saved in {tool}") } else { format!("{name} runs the suggestion {pair}. {tool} keeps its values") };
             }
             Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not used: {err}")),
+        }
+    }
+
+    /// The edit of one port of the operation graph: only the feeds `given` were given with it.
+    pub(super) fn edit_operation_port(&mut self, name: &str, params: OpParams, given: OpenFeeds) {
+        match EditOperationParams::new(&self.world, name, params) {
+            Ok(command) => {
+                self.execute_edit(command.giving(given));
+                *self.status = format!("parameters updated for {name}");
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}")),
         }
     }
 

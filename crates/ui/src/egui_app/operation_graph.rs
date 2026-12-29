@@ -114,17 +114,24 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
     });
     let op = camcraft_app::model::find_by_name(&state.world, &name).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
     let Some(op) = op else { return };
+    let open = camcraft_app::model::find_by_name(&state.world, &name).map(|e| camcraft_app::open_feeds::of(&state.world, &e)).unwrap_or_default();
+    // A Face stays as #9636 has it: an edit here gives both.
+    let open = if matches!(op.params, camcraft_app::operation::OpParams::Face { .. }) { Default::default() } else { open };
     let unit = camcraft_app::units::of(&state.world);
     let world = &state.world;
     let check = |p: &camcraft_app::operation::OpParams| {
         camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
     };
-    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
+    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None, open };
     // #8935: a number belongs to the operation that it was typed for.
     let id = super::pages::page_id::named(state, &name);
     let layout = &mut state.op_graph_layout;
-    if let Some(params) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
-        state.pending.push_back(CommandKind::EditOperationParams { name, params });
+    if let Some((params, port)) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
+        state.pending.push_back(if open.any() {
+            CommandKind::EditOperationPort { name, params, given: edit::feed_of_port(port) }
+        } else {
+            CommandKind::EditOperationParams { name, params }
+        });
     }
 }
 

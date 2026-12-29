@@ -140,6 +140,7 @@ fn feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
         | OpParams::Flow5D { feed, plunge_feed, .. }
         | OpParams::MultiAxisContour { feed, plunge_feed, .. }
         | OpParams::RotaryFlow { feed, plunge_feed, .. }
+        | OpParams::RotaryGuided { feed, plunge_feed, .. }
         | OpParams::Bore { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
         _ => None,
     }
@@ -166,17 +167,29 @@ pub fn capped((feed, plunge): (f64, f64), open: OpenFeeds, cap: Option<f64>) -> 
     (runs, if open.plunge_feed { plunge.min(plunge_of(runs.min(cap))) } else { plunge })
 }
 
+/// The least feed of a tool that holds a new operation. A tool that states less leaves it at the start
+/// value: the entry of a pocket can take a tenth of the feed, and a post in inches writes less than
+/// F0.005 as F0. A Face has no such entry, and stays as #9636 has it.
+const LEAST: f64 = 10.0;
+
+/// [`cap`] for an operation with the parameters `p`. `None`: the tool holds nothing.
+#[must_use]
+pub fn holds(p: &OpParams, cap: Option<f64>) -> Option<f64> {
+    cap.filter(|feed| *feed >= LEAST || matches!(p, OpParams::Face { .. }))
+}
+
 /// The feeds that the stored operation `op` runs when its tool has the numbers of `tool`.
 #[must_use]
 pub fn with_tool(world: &World, op: &Operation, open: OpenFeeds, tool: &Tool) -> Option<(f64, f64)> {
-    let cap = cap(tool, crate::stock_material::in_force(world, op.setup.as_deref()));
+    let cap = holds(&op.params, cap(tool, crate::stock_material::in_force(world, op.setup.as_deref())));
     pair(&op.params).map(|stored| capped(stored, open, cap))
 }
 
 /// Lower the open feeds of `p` to what they run with the tool `tool` on the setup `setup`.
 pub fn lower(world: &World, p: &mut OpParams, open: OpenFeeds, tool: &str, setup: Option<&str>) {
-    let Some((feed, plunge)) = feeds_mut(p).filter(|_| open.any()) else { return };
-    (*feed, *plunge) = capped((*feed, *plunge), open, cap_of(world, tool, setup));
+    let Some(stored) = pair(p).filter(|_| open.any()) else { return };
+    let cap = holds(p, cap_of(world, tool, setup));
+    put(p, capped(stored, open, cap));
 }
 
 type Caps = HashMap<(usize, String, Option<String>), Option<f64>>;
@@ -250,11 +263,4 @@ pub fn feed_at(p: &mut OpParams, at: usize) -> OpenFeeds {
 pub fn named(patch: &serde_json::Value) -> OpenFeeds {
     let has = |key: &str| patch.get(key).is_some_and(|v| !v.is_null());
     OpenFeeds { feed: has("feed"), plunge_feed: has("plunge_feed") }
-}
-
-/// The feeds that differ between `from` and `to`, of one kind: the ones that an edit gives which
-/// hands over all parameters.
-#[must_use]
-pub fn differing(from: &OpParams, to: &OpParams) -> OpenFeeds {
-    pair(from).zip(pair(to)).map_or_else(OpenFeeds::default, |(a, b)| OpenFeeds { feed: a.0 != b.0, plunge_feed: a.1 != b.1 })
 }

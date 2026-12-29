@@ -33,6 +33,8 @@ mod another_kind;
 mod sequences;
 #[path = "face_to_size/new_operations.rs"]
 mod new_operations;
+#[path = "face_to_size/new_operation_doors.rs"]
+mod new_operation_doors;
 
 use camcraft_app::mcp::Server;
 

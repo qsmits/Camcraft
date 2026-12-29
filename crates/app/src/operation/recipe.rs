@@ -35,7 +35,8 @@ pub fn line(world: &World, op: &Operation, open: OpenFeeds, tool: &Tool) -> Stri
         return format!("{label}. {} for the same piece.", piece.says());
     }
     let Some((feed, _)) = open_feeds::pair(&op.params).filter(|_| open.feed && speaks(&op.params, tool)) else { return label.to_owned() };
-    let words = match open_feeds::cap(tool, material) {
+    let words = match open_feeds::holds(&op.params, open_feeds::cap(tool, material)) {
+        None => "start values".to_owned(),
         Some(gives) if feed < gives => format!("start values, the tool gives F{}", units::feed(gives, units::of(world))),
         _ if material.is_some_and(|m| has_row(tool, m)) => "values from the tool".to_owned(),
         _ => "general values of the tool".to_owned(),

@@ -87,22 +87,48 @@ fn a_new_pocket_shows_and_runs_the_feed_of_its_tool() {
     assert_eq!(feeds(h.state(), "P").2, OpenFeeds::default(), "the shown number, typed, is given");
 }
 
-/// The operation graph and the boundary hand over all parameters as they run.
+/// The port that the user edits in the operation graph is the one feed that is given, also with the
+/// number that stood there. Another tool is faster then: a given feed stays.
 #[test]
-fn an_edit_of_another_field_beside_the_page_gives_no_feed() {
+fn the_graph_gives_the_port_that_was_edited() {
+    let fast = |st: &mut State| {
+        let tool = model::find_by_name(&st.world, "MILL").and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+        st.run(CommandKind::AddTool { name: "FAST".into(), tool: Tool { feed: 800.0, ..tool } });
+        mcp(st, "set_tool", json!({ "operation": "P", "tool": "FAST" }));
+        feeds(st, "P").1
+    };
+    for (label, text, want, then) in [
+        ("Feed", "400", ((400.0, 300.0), (400.0, 100.0), OpenFeeds { feed: false, plunge_feed: true }), (400.0, 100.0)),
+        ("Plunge feed", "100", ((1200.0, 100.0), (400.0, 100.0), OpenFeeds { feed: true, plunge_feed: false }), (800.0, 100.0)),
+        ("Stepdown", "0.4", NEW, (800.0, 200.0)),
+    ] {
+        let mut st = document();
+        st.debug_op_graph = true;
+        st.pending.push_back(CommandKind::Select(Some("P".into())));
+        st.drain_actions();
+        let mut h = super::op_graph_edit::graph(st);
+        super::op_graph_edit::type_into(&mut h, label, text);
+        h.state_mut().drain_actions();
+        assert_eq!(feeds(h.state(), "P"), want, "{label}: {}", *h.state().status);
+        assert_eq!(fast(h.state_mut()), then, "{label}, then a faster tool");
+    }
+}
+
+/// While another tool waits for Apply, the page has no suggestion of the one of before.
+#[test]
+fn a_tool_that_waits_for_apply_has_no_warning() {
     let mut st = document();
-    let read = |st: &State| model::operation_of(&st.world, &model::find_by_name(&st.world, "P").expect("P")).expect("P");
-    let mut params = read(&st).params;
-    let OpParams::Pocket { stepdown, .. } = &mut params else { panic!("a pocket") };
-    *stepdown = 0.4;
-    st.run(CommandKind::EditOperationParams { name: "P".into(), params: params.clone() });
-    assert_eq!(feeds(&st, "P"), NEW);
-    st.run(CommandKind::EditOperationBoundary { name: "P".into(), params: params.clone(), area: read(&st).area });
-    assert_eq!(feeds(&st, "P"), NEW);
-    let OpParams::Pocket { feed, .. } = &mut params else { panic!("a pocket") };
-    *feed = 640.0;
-    st.run(CommandKind::EditOperationParams { name: "P".into(), params });
-    assert_eq!(feeds(&st, "P"), ((640.0, 300.0), (640.0, 100.0), OpenFeeds { feed: false, plunge_feed: true }));
+    let tool = model::find_by_name(&st.world, "MILL").and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+    st.run(CommandKind::AddTool { name: "HSS".into(), tool: Tool { rpm: 1000.0, feed: 100.0, tool_material: Some(ToolMaterial::Hss), cutting: Vec::new(), ..tool } });
+    let mut h = page(st);
+    assert!(h.query_by_label_contains("\u{26a0}").is_some());
+    h.state_mut().put_tool_in_draft("HSS");
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("\u{26a0}").is_none() && h.query_by_label("Use suggestion").is_none(), "nothing speaks for HSS yet");
+    assert!(h.state_mut().apply_open_page(""), "{}", *h.state().status);
+    settle(&mut h);
+    let s = camcraft_app::cutting::suggest(&h.state().world, "P").expect("a suggestion");
+    assert!(h.query_by_label_contains(&format!("HSS has no values for mild steel. It runs S1000 F100. Suggested: S{:.0} F{:.0}.", s.rpm, s.feed)).is_some());
 }
 
 #[test]

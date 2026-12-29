@@ -37,7 +37,7 @@ fn add_slot(c: &mut Client, y: f64, round: bool) -> String {
     c.ok("add_operation", json!({
         "kind": "Slot", "tool": tool,
         "params": {
-            "a": [-30.0, y], "b": [30.0, y], "width": width, "floor_radius": radius, "feed": 1200.0, "plunge_feed": 300.0,
+            "a": [-30.0, y], "b": [30.0, y], "width": width, "floor_radius": radius,
             "stepdown": 1.0,
             "top_z": { "reference": "fixed", "offset": 10.0 },
             "bottom_z": { "reference": "fixed", "offset": 8.0 },

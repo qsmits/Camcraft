@@ -611,6 +611,8 @@ pub enum CommandKind {
         count: usize,
         draft: Box<OpUi>,
     },
+    /// An edit in the operation graph, of an operation with a feed that nobody gave: `given` names the port.
+    EditOperationPort { name: String, params: OpParams, given: camcraft_app::open_feeds::OpenFeeds },
     /// The properties page's parameter draft.
     EditOperationParams {
         name: String,
@@ -2292,10 +2294,11 @@ impl State {
                 }
             }
             CommandKind::EditOperationPage { edit, count, draft, .. } => self.run_page_edit(*draft, &edit, count),
+            CommandKind::EditOperationPort { name, params, given } => self.edit_operation_port(&name, params, given),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.execute_edit(command.giving_what_differs(&self.world));
+                        self.execute_edit(command);
                         *self.status = format!("parameters updated for {name}");
                     }
                     Err(err) => {
@@ -2311,7 +2314,8 @@ impl State {
             CommandKind::EditOperationBoundary { name, params, area } => {
                 match EditOperationParams::with_area(&self.world, &name, params, area) {
                     Ok(command) => {
-                        self.execute_edit(command.giving_what_differs(&self.world));
+                        self.history.execute(&self.world, command);
+                        self.doc_version += 1;
                         *self.status = format!("parameters and boundary updated for {name}");
                     }
                     Err(err) => {

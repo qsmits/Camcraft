@@ -26,7 +26,7 @@ use super::chain::{in_mild_steel, posted, to};
 use super::feed_doors::file;
 use super::CUTTER;
 
-const STEEL: Option<WorkMaterial> = Some(WorkMaterial::MildSteel);
+pub(super) const STEEL: Option<WorkMaterial> = Some(WorkMaterial::MildSteel);
 
 fn kinds() -> Vec<(&'static str, Value)> {
     let depth = json!({ "bottom_z": { "reference": "top_of_stock", "offset": -3.0 }, "top_z": { "reference": "top_of_stock", "offset": 0.0 } });
@@ -80,19 +80,19 @@ fn a_quick_op_is_a_new_operation_too() {
     assert_eq!((mark("OPEN"), mark("GIVEN")), (json!({ "feed": true, "plunge_feed": true }), json!({ "plunge_feed": true })));
 }
 
-fn tool(rpm: f64, feed: f64, rows: &[(f64, f64)]) -> Tool {
+pub(super) fn tool(rpm: f64, feed: f64, rows: &[(f64, f64)]) -> Tool {
     let cutting = rows.iter().map(|(s, f)| CuttingRow::plain(STEEL, *s, *f)).collect();
     let base = catalog().into_iter().find(|(n, _)| *n == CUTTER).map(|(_, t)| t).expect("tool");
     Tool { rpm, feed, flutes: Some(4), tool_material: Some(ToolMaterial::Carbide), cutting, ..base }
 }
 
-struct Doc {
-    w: World,
-    h: History,
+pub(super) struct Doc {
+    pub(super) w: World,
+    pub(super) h: History,
 }
 
 impl Doc {
-    fn new(tool: Tool, material: Option<WorkMaterial>) -> Self {
+    pub(super) fn new(tool: Tool, material: Option<WorkMaterial>) -> Self {
         let mut d = Self { w: new_world(), h: History::default() };
         d.h.execute(&d.w, AddTool::new(&d.w, "T", tool).expect("tool"));
         d.h.execute(&d.w, SetStock::new(&d.w, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
@@ -107,7 +107,7 @@ impl Doc {
     }
 
     /// A new operation of the kind `kind`, as the window makes it. `None`: not with this tool and source.
-    fn add(&mut self, kind: usize) -> Option<OpParams> {
+    pub(super) fn add(&mut self, kind: usize) -> Option<OpParams> {
         let mut p = seed_params(kind);
         seed_for_tool(&self.w, &mut p, &self.tool());
         let made = CreateOperation::new(&self.w, "Op", "T", SrcRef::Stock, p.clone()).ok()?;
@@ -115,18 +115,18 @@ impl Doc {
         Some(p)
     }
 
-    fn op(&self) -> (Operation, Operation, OpenFeeds) {
+    pub(super) fn op(&self) -> (Operation, Operation, OpenFeeds) {
         let e = model::find_by_name(&self.w, "Op").expect("Op");
         (model::stored_operation_of(&self.w, &e).expect("Op"), model::operation_of(&self.w, &e).expect("Op"), open_feeds::of(&self.w, &e))
     }
 
-    fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let (_, op, open) = self.op();
         recipe::line(&self.w, &op, open, &self.tool())
     }
 }
 
-fn index(label: &str) -> usize {
+pub(super) fn index(label: &str) -> usize {
     KindInfo::ALL.iter().position(|k| k.label == label).unwrap_or_else(|| panic!("no {label}"))
 }
 

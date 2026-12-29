@@ -120,9 +120,8 @@ impl ApplyCuttingData {
         if !crate::open_feeds::takes(&params) {
             return Err(CommandError::Invalid(format!("a {} operation takes its speed and feed from its tool: save the suggestion in the tool", params.kind())));
         }
-        if let Some((_, plunge)) = crate::open_feeds::pair(&params) {
-            // A plunge feed over the cutting feed would be a new fault.
-            crate::open_feeds::put(&mut params, (s.feed, plunge.min(s.feed)));
+        if let Some(feed) = cutting::feed_mut(&mut params) {
+            *feed = s.feed;
         }
         let edit = EditOperationParams::with_params_and_spindle_rpm(world, name, params, Some(s.rpm), false)?;
         Ok(Self { edit: Some(edit.giving(crate::open_feeds::OpenFeeds { feed: true, plunge_feed: false })), tool: None, suggestion: s })

@@ -196,3 +196,24 @@ fn a_suggestion_is_inside_the_limit_at_the_held_speed() {
     let word = |of: char| said.split(' ').filter_map(|w| w.strip_prefix(of)?.trim_end_matches('.').parse::<f64>().ok()).fold(0.0, f64::max);
     assert!(word('S') <= 10_000.0 && word('F') > 10.0 && word('F') / (2.0 * word('S')) <= 0.025 + 1e-9, "{said}");
 }
+
+/// #9696: a new Contour runs F400, and its finish pass F900 that the user gave. `main` refuses this
+/// edit for the stored F1200. Here it is refused for the finish feed, and goes in without that.
+#[test]
+fn a_finish_feed_over_the_limit_keeps_the_refusal() {
+    let depth = |v: f64| json!({ "reference": "top_of_stock", "offset": v });
+    let alu = |rpm: f64| json!([row("unknown", 8000.0, 400.0), row("aluminium_6061", rpm, 300.0)]);
+    // The last one stores F300, the number of its row: `main` takes the edit in, and so it goes in here.
+    for (finish, rows, patch, refused) in [
+        (900.0, json!([]), json!({ "rpm": 12_000.0 }), true),
+        (300.0, json!([]), json!({ "rpm": 12_000.0 }), false),
+        (900.0, alu(8000.0), json!({ "cutting_data": alu(12_000.0) }), false),
+    ] {
+        let mut c = job(8000.0, rows);
+        c.ok("delete_operation", json!({ "name": "F" }));
+        let params = json!({ "top_z": depth(0.0), "bottom_z": depth(-1.0), "finish": { "allowance": 0.25, "passes": 2 }, "finish_feed": finish });
+        c.ok("add_operation", json!({ "kind": "2D Contour", "tool": "T", "source": "stock", "name": "K", "params": params }));
+        let said = edit(&mut c, patch);
+        assert_eq!(said.contains("K runs 900 at the held 10000 rpm"), refused, "finish F{finish}: {said}");
+    }
+}

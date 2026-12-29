@@ -46,19 +46,6 @@ impl EditOperationParams {
         self
     }
 
-    /// For a door of the window that hands over all parameters, as the page or the graph read them:
-    /// the feeds that differ from those that run are given. A Face stays as #9636 has it: such a door
-    /// gives both.
-    #[must_use]
-    pub fn giving_what_differs(self, world: &World) -> Self {
-        if matches!(self.next.params, OpParams::Face { .. }) {
-            return self;
-        }
-        let runs = model::find_by_name(world, &self.name).and_then(|e| model::operation_of(world, &e));
-        let given = runs.map_or(OpenFeeds::BOTH, |op| open_feeds::differing(&op.params, &self.next.params));
-        self.giving(given)
-    }
-
     /// [`giving`](Self::giving) no feed.
     #[must_use]
     pub fn beside_the_feeds(self) -> Self {

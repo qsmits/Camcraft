@@ -34,7 +34,7 @@ fn add_tool_holds_a_catalog_speed_to_the_mounted_machine_and_says_so() {
     // The catalog row runs 15000 rpm at 900 mm/min: 10000 rpm keeps the chip load at 600.
     assert_eq!(
         added["clamp"],
-        json!(format!("EM-0300-2FL: catalog speed 15000 rpm held to the {MACHINE}'s 10000; feed 750 -> 500 mm/min (chip load kept)")),
+        json!(format!("EM-0300-2FL: catalog speed 15000 rpm held to the {MACHINE}'s 10000; feed 900 -> 600 mm/min (chip load kept)")),
         "{added}"
     );
     assert_eq!(added["warning"], Value::Null, "the post is not held for it: {added}");

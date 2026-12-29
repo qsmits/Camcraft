@@ -107,10 +107,15 @@ fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
         }
         version = SPINDLE_RPM_VERSION;
     }
-    if r.open_feeds.any() && !matches!(r.params, OpParams::Face { .. }) {
+    if marks_another_kind(r) {
         version = OPEN_FEEDS_VERSION;
     }
     Ok((entry, version))
+}
+
+/// Does the recipe of another kind than a Face say that nobody gave its feeds?
+fn marks_another_kind(r: &CutRecipe) -> bool {
+    r.open_feeds.any() && !matches!(r.params, OpParams::Face { .. })
 }
 
 /// A stored spindle speed: a finite number over 0, else refused by name.
@@ -173,7 +178,8 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     if doc.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return Err(format!("not a cut recipe library (format is not '{FORMAT}')"));
     }
-    match doc.get("version").and_then(Value::as_u64) {
+    let version = doc.get("version").and_then(Value::as_u64);
+    match version {
         Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION) => {}
         other => {
             return Err(format!(
@@ -184,7 +190,12 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     let list = doc.get("recipes").and_then(Value::as_array).ok_or("cut recipe library has no recipes list")?;
     let mut out: Vec<CutRecipe> = Vec::with_capacity(list.len());
     for (i, v) in list.iter().enumerate() {
-        let r = entry_from_json(v, i)?;
+        let mut r = entry_from_json(v, i)?;
+        // Put there by hand: the numbers run as in each build that knows this version.
+        if marks_another_kind(&r) && version != Some(OPEN_FEEDS_VERSION) {
+            tracing::warn!("cut recipe '{}': the library says that nobody gave its feeds, and its version does not know that for this kind; it runs the feeds in the file", r.name);
+            r.open_feeds = OpenFeeds::default();
+        }
         if out.iter().any(|o| o.name == r.name) {
             return Err(format!("cut recipe '{}' is in the library twice", r.name));
         }

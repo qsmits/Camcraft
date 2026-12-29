@@ -158,7 +158,9 @@ fn recipe_rows(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::sc
         let of = camcraft_app::setup::effective(&state.world, op.setup.as_deref()).unwrap_or_default();
         state.show_in(&of, crate::state::UiTarget::Stock);
     }
-    let Some(missing) = recipe::missing(&state.world, name, op, &tool) else { return };
+    // The table speaks for the operation as the document has it: with edits on the page the warning and
+    // its numbers would be those of the tool of before.
+    let Some(missing) = recipe::missing(&state.world, name, op, &tool).filter(|_| !state.has_page_edits()) else { return };
     // The warning ink for text: it reads on a light ground too (#655).
     let ink = super::colorvision::text_inks(ui, &state.session_prefs).warn;
     list_row_wrapped(ui, egui::RichText::new(format!("\u{26a0} {}", missing.text())).color(ink));
@@ -167,8 +169,7 @@ fn recipe_rows(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::sc
             state.open_tool_in_library(&op.tool);
         }
     } else {
-        let dirty = state.has_page_edits();
-        suggestion_buttons(ui, state, name, op, dirty);
+        suggestion_buttons(ui, state, name, op, false);
     }
 }
 

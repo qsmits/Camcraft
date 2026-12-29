@@ -18,7 +18,7 @@ use crate::egui_app::dialog_tests::{opened, pocket};
 use crate::egui_app::operation_graph;
 use crate::state::CommandKind;
 
-fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
+pub(super) fn graph(state: crate::state::State) -> Harness<'static, crate::state::State> {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1800.0, 900.0))
         .build_ui_state(|ui, st: &mut crate::state::State| operation_graph::body(ui, st, &NoStages), state);
@@ -40,7 +40,7 @@ fn live(state: &crate::state::State) -> camcraft_app::schema::Operation {
 /// Click the field of the row `label` (a real pointer click: the editor's
 /// accessibility rects are in graph units, its transform maps them to the
 /// screen), type `text` over the selected number and press Enter.
-fn type_into(h: &mut Harness<'static, crate::state::State>, label: &str, text: &str) {
+pub(super) fn type_into(h: &mut Harness<'static, crate::state::State>, label: &str, text: &str) {
     use egui::{Event, Modifiers, PointerButton};
     let to_screen = h.state().op_graph_layout.to_global.expect("the editor reported its view");
     let at = to_screen * h.get_by_role_and_label(Role::SpinButton, label).rect().center();

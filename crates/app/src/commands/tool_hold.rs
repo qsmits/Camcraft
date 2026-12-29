@@ -121,6 +121,10 @@ impl ChangeTool {
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
             }
+            let over = |feed: f64| feed / (top * f64::from(flutes)) > upper + 1e-9;
+            // #9696: an edit that the stored feed of before refuses goes in only when each feed that
+            // runs is inside the limit, also one that the user gave (a finish pass).
+            let feed = still_over(world, e, held, over).unwrap_or(feed);
             let fz = feed / (top * f64::from(flutes));
             if fz > upper + 1e-9 {
                 return Some(CommandError::Invalid(format!(
@@ -147,6 +151,18 @@ impl ChangeTool {
     pub fn hold_note(&self) -> Option<String> {
         self.hold.clone()
     }
+}
+
+/// The highest feed that is `over` the limit of the operation `entity` on the tool `held`, where
+/// nobody gave its cutting feed and the stored one is over too. A Face stays as #9636 has it.
+fn still_over(world: &World, entity: &flecs_ecs::prelude::Entity, held: &Tool, over: impl Fn(f64) -> bool) -> Option<f64> {
+    use crate::open_feeds;
+    let mut op = crate::model::stored_operation_of(world, entity).filter(|op| !matches!(op.params, crate::operation::OpParams::Face { .. }))?;
+    let open = open_feeds::of(world, entity);
+    open_feeds::pair(&op.params).filter(|stored| open.feed && over(stored.0))?;
+    let runs = open_feeds::with_tool(world, &op, open, held)?;
+    open_feeds::put(&mut op.params, runs);
+    crate::chip_pair::feeds::posted(&op.params).into_iter().map(|f| f.feed).filter(|f| over(*f)).reduce(f64::max)
 }
 
 /// The speed that `rpm` is held to: the whole speed at or under the stated
