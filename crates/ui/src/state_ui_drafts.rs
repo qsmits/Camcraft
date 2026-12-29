@@ -229,6 +229,9 @@ pub struct OpUi {
     /// The coolant and the operation's own spindle speed ride the same Apply.
     pub coolant: operation::CoolantMode,
     pub spindle_rpm: Option<f64>,
+    /// #9636: the feeds that nobody gave, and what the page shows for them (`op_draft_open`).
+    pub open: camcraft_app::open_feeds::OpenFeeds,
+    pub shown: Option<crate::op_draft::Shown>,
     /// The operation as the draft last read it: what differs from it is an
     /// edit of the user (`op_draft`).
     pub base: Option<Box<crate::op_draft::Fields>>,
@@ -257,6 +260,8 @@ impl Default for OpUi {
             area: AreaControls::default(),
             coolant: Default::default(),
             spindle_rpm: None,
+            open: Default::default(),
+            shown: None,
             base: None,
             places: None,
             stood: None,
@@ -300,7 +305,9 @@ impl OpUi {
             area: op.area.clone(),
             coolant: op.coolant,
             spindle_rpm: op.spindle_rpm,
-            base: Some(Box::new(crate::op_draft::Fields::of(op))),
+            open: Default::default(),
+            shown: None,
+            base: Some(Box::new(crate::op_draft::Fields::of(op, Default::default()))),
             places: None,
             stood: None,
             lost: Default::default(),
@@ -313,24 +320,20 @@ impl OpUi {
     /// The parameters of a command that the page queued itself: they are the
     /// document's next ones, not an edit to apply on top of it.
     pub(crate) fn queued_params(&mut self, params: OpParams) {
+        let (stored, open) = self.stored_form(params.clone());
         if let Some(base) = self.base.as_deref_mut() {
-            base.params = params.clone();
+            (base.params, base.open) = (stored, open);
         }
         self.params = params;
     }
 
-    /// The draft was read from the operation as it is stored now. A draft over
-    /// an operation that changed since is old: it is not what Apply would send.
-    pub(crate) fn over(&self, op: &OperationDef) -> bool {
-        self.base.as_deref().is_some_and(|base| *base == crate::op_draft::Fields::of(op))
-    }
-
     /// Take the edited fields; `base` stays the operation as it stands.
     pub(crate) fn take_fields(&mut self, fields: crate::op_draft::Fields) {
-        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm, lost } = fields;
+        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm, lost, open } = fields;
         self.tool = tool;
         self.set_src(&src);
         (self.params, self.area, self.coolant, self.spindle_rpm, self.lost) = (params, area, coolant, spindle_rpm, lost);
+        (self.open, self.shown) = (open, None);
     }
 
     pub(crate) fn set_src(&mut self, src: &SrcRef) {

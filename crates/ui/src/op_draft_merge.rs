@@ -12,6 +12,7 @@
 use serde_json::{Map, Value};
 
 use camcraft_app::commands::PageEdit;
+use camcraft_app::open_feeds::{OpenFeeds, pair};
 use camcraft_app::operation::OpParams;
 use camcraft_app::project::{params_from_stored_json, params_to_json};
 
@@ -27,6 +28,22 @@ pub(super) const AREA: &str = "@area";
 pub(super) const COOLANT: &str = "@coolant";
 pub(super) const SPINDLE: &str = "@spindle";
 const LOST: &str = "@lost";
+
+/// The two feeds, by their names in the project file.
+const FEED: &str = "feed";
+const PLUNGE: &str = "plunge_feed";
+
+/// The marks of the merged feeds: a mark belongs to its number. A feed that the user typed is
+/// given. The number of the draft that another tool brought has the mark only while the
+/// document has it too: somebody can give that feed while the page is open.
+fn merged_open(base: &Fields, draft: &Fields, now: &Fields) -> OpenFeeds {
+    let (a, b) = (pair(&base.params), pair(&draft.params));
+    let of = |differs: bool, base: bool, draft: bool, now: bool| if differs || base != draft { draft && now } else { now };
+    OpenFeeds {
+        feed: of(a.map(|p| p.0) != b.map(|p| p.0), base.open.feed, draft.open.feed, now.open.feed),
+        plunge_feed: of(a.map(|p| p.1) != b.map(|p| p.1), base.open.plunge_feed, draft.open.plunge_feed, now.open.plunge_feed),
+    }
+}
 
 /// `draft`'s edits of `base`, on `now`. `None` when there are none, or when
 /// they are for another kind of operation.
@@ -50,6 +67,7 @@ pub(super) fn onto(base: &Fields, draft: &Fields, now: &Fields) -> Option<Fields
         area: pick(draft.area != base.area).area.clone(),
         coolant: pick(draft.coolant != base.coolant).coolant,
         spindle_rpm: pick(draft.spindle_rpm != base.spindle_rpm).spindle_rpm,
+        open: merged_open(base, draft, now),
         lost: pick(draft.lost != base.lost).lost,
         params,
     })
@@ -68,6 +86,7 @@ pub(super) fn landed(base: Option<&Fields>, before: &Fields, edit: &PageEdit, dr
         area: edit.area.clone().unwrap_or_else(|| before.area.clone()),
         coolant: edit.coolant.unwrap_or(before.coolant),
         spindle_rpm: edit.spindle_rpm.unwrap_or(before.spindle_rpm),
+        open: edit.open.unwrap_or(before.open),
         lost: draft.lost, // it is told now, or new places answered it
     };
     // A draft equal to its base has nothing left to send (a parked page): it
@@ -97,6 +116,7 @@ pub(super) fn without(now: &Fields, draft: &Fields, paths: &[String]) -> Option<
         area: pick(own(AREA)).area.clone(),
         coolant: pick(own(COOLANT)).coolant,
         spindle_rpm: pick(own(SPINDLE)).spindle_rpm,
+        open: OpenFeeds { feed: pick(own(FEED)).open.feed, plunge_feed: pick(own(PLUNGE)).open.plunge_feed },
         lost: pick(own(LOST)).lost,
         params: back(&draft.params, mine)?,
     })
@@ -117,6 +137,12 @@ pub(super) fn changed_paths(from: &Fields, to: &Fields) -> Vec<String> {
         && let (Some(a), Some(b)) = (fields_of(&from.params), fields_of(&to.params))
     {
         diff("", &a, &b, &mut out);
+    }
+    // A feed that the user typed as the number that is stored.
+    for (path, was, is) in [(FEED, from.open.feed, to.open.feed), (PLUNGE, from.open.plunge_feed, to.open.plunge_feed)] {
+        if was != is && !out.iter().any(|p| p == path) {
+            out.push(path.to_owned());
+        }
     }
     out
 }

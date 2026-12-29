@@ -29,7 +29,7 @@ use crate::setup_stock::{self, StockSource};
 /// Pick a setup's stock source.
 pub struct SetSetupStockSource {
     setup: String,
-    prev: Option<StockSource>,
+    prev: (Option<StockSource>, bool),
     next: StockSource,
     /// #8281: an anchored origin, on the stock that the setup reads now.
     follow: super::wcs_follow_stock::WcsFollow,
@@ -61,14 +61,16 @@ impl SetSetupStockSource {
         }
         let rehold = crate::setup_rehold::Rehold { picked: Some((name, source)), ..Default::default() };
         let follow = super::wcs_follow_stock::WcsFollow::after(world, &rehold)?;
+        let prev = (prev, crate::stock_material::keeps_its_own(world, Some(name)));
         Ok(SetSetupStockSource { setup: name.to_string(), prev, next: source, follow })
     }
 
-    fn write(&self, world: &World, source: Option<StockSource>) {
+    fn write(&self, world: &World, (source, own_material): (Option<StockSource>, bool)) {
         if let Some(entity) = model::find_by_name(world, &self.setup) {
             let view = entity.entity_view(world);
             if let Some(mut def) = view.try_get::<&SetupDef>(|d| d.clone()) {
                 def.stock_source = source;
+                def.own_material = own_material;
                 view.set(def);
             }
         }
@@ -77,7 +79,7 @@ impl SetSetupStockSource {
 
 impl Command for SetSetupStockSource {
     fn apply(&self, world: &World) {
-        self.write(world, Some(self.next));
+        self.write(world, (Some(self.next), false));
         self.follow.apply(world);
     }
 

@@ -20,6 +20,7 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::block_material::after_pick;
 use crate::commands::{ChangeTool, Command, CommandError, EditOperationParams};
 use crate::cutting::{self, Suggestion};
 use crate::cutting_rows;
@@ -57,7 +58,7 @@ impl SetWorkMaterial {
             }
         }
         for (name, e) in &named {
-            let Some(op) = model::operation_of(world, e) else { continue };
+            let Some(op) = model::stored_operation_of(world, e) else { continue };
             let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
@@ -65,8 +66,9 @@ impl SetWorkMaterial {
             // that material's row; the rest take the new document one.
             let material = crate::stock_material::of_setup(world, op.setup.as_deref()).or(next);
             let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, next).or_else(|| crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material)) {
-                ops.push(EditOperationParams::new(world, name, params)?);
+            let own = crate::setup::stock_entity(world, op.setup.as_deref()).and_then(|e| crate::stock_material::of_entity(world, &e));
+            if let Some(params) = after_pick(&op, &tool, (prev_in_force, material), next, own.is_none()) {
+                ops.push(EditOperationParams::by_rule(world, name, params)?);
             }
         }
         Ok(Self { prev, next, tools, ops })
@@ -80,6 +82,10 @@ impl SetWorkMaterial {
 }
 
 impl Command for SetWorkMaterial {
+    fn settles_feeds(&self) -> bool {
+        true
+    }
+
     fn apply(&self, world: &World) {
         cutting::material_set(world, self.next);
         for t in &self.tools {
@@ -113,11 +119,12 @@ impl ApplyCuttingData {
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
         let op = model::find_by_name(world, name)
-            .and_then(|e| model::operation_of(world, &e))
+            .and_then(|e| model::stored_operation_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
+        let open = model::find_by_name(world, name).map(|e| crate::open_feeds::of(world, &e)).unwrap_or_default();
         let mut params = op.params.clone();
         let mut next = tool.clone();
         let override_rpm = op.spindle_rpm.is_some();
@@ -159,7 +166,8 @@ impl ApplyCuttingData {
             let feed = cutting::feed_mut(&mut params).ok_or_else(|| {
                 CommandError::Invalid(format!("a {} operation has no milling feed to suggest", op.params.kind()))
             })?;
-            let moved = *feed != s.feed;
+            // #9636: the user takes the suggestion, so its feed is given.
+            let moved = *feed != s.feed || open.feed;
             *feed = s.feed;
             moved.then_some(params)
         };
@@ -168,9 +176,10 @@ impl ApplyCuttingData {
         } else {
             None
         };
+        let given = crate::open_feeds::OpenFeeds { feed: true, plunge_feed: s.turning.is_some() || s.hole.is_some() };
         let edit = match (edit_params, next_override) {
-            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?),
-            (Some(p), None) => Some(EditOperationParams::new(world, name, p)?),
+            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?.giving(given)),
+            (Some(p), None) => Some(EditOperationParams::new(world, name, p)?.giving(given)),
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
             (None, None) => None,
         };

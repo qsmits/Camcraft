@@ -150,8 +150,9 @@ impl State {
         if self.op_ui.name != name {
             return op;
         }
-        let Fields { tool, src, params, area, coolant, spindle_rpm, .. } = Fields::of_draft(&self.op_ui);
-        Operation { tool, src, params, area, coolant, spindle_rpm, ..op }
+        let Fields { tool, src, area, coolant, spindle_rpm, .. } = Fields::of_draft(&self.op_ui);
+        // As the page shows it: with the feeds that run.
+        Operation { tool, src, params: self.op_ui.params.clone(), area, coolant, spindle_rpm, ..op }
     }
 
     /// The `EditOperationPage` command. A command before it in the queue (an

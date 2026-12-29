@@ -45,6 +45,6 @@ impl State {
             *self.status = format!("paste failed: {why}");
             return;
         }
-        self.queue(CommandKind::PasteOperation { name, operation: clip.operation, needs_review: clip.needs_review });
+        self.queue(CommandKind::PasteOperation { name, operation: clip.operation, needs_review: clip.needs_review, open: clip.open });
     }
 }

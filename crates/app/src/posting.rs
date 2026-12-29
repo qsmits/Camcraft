@@ -61,7 +61,7 @@ pub use default_mch::{default_limits, default_machine, default_machine_checked, 
 mod spindle_rpm;
 #[path = "posting_belt_range.rs"]
 pub mod belt_range;
-pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, posted_rpm_in, spins_spindle};
+pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, posted_rpm, posted_rpm_for, posted_rpm_in, spins_spindle}; pub(crate) use spindle_rpm::posted_rpm_at;
 
 /// The registry entries that speak TURNING (M13.5): X as a diameter
 /// on one meridian, G18, G99, the face cycles. Everything else in
@@ -700,7 +700,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None)]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None), crate::stock_material_kept::texts(world, None)]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -1016,7 +1016,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world)).chain(crate::stock_material_kept::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
     crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]

@@ -601,7 +601,7 @@ pub enum CommandKind {
         plans: Vec<camcraft_app::operation::PlannedHoleOp>,
     },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
-    PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String> },
+    PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String>, open: camcraft_app::open_feeds::OpenFeeds },
     /// The edits of an operation page, in one undo unit (`op_draft`): `count` controls, and the page itself.
     EditOperationPage {
         name: String,
@@ -2292,10 +2292,10 @@ impl State {
                 self.run_create_hole_operations(doc_version, plans)
             }
             CommandKind::ApplyCutRecipe { recipe, src } => self.apply_cut_recipe(&recipe, src),
-            CommandKind::PasteOperation { name, operation, needs_review } => {
+            CommandKind::PasteOperation { name, operation, needs_review, open } => {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
+                        self.history.execute(&self.world, camcraft_app::commands::WithOpenFeeds::new(command, &name, open));
                         self.land_on(UiTarget::Operation(name.clone()));
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");

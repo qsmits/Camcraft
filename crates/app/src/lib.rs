@@ -22,6 +22,7 @@ pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod chip_pair;
 pub mod cutting_rows;
+pub mod open_feeds; // #9636: a feed that nobody gave runs at most what the tool gives
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
@@ -281,7 +282,7 @@ pub use camcraft_geometry::geometry::stock;
 pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
 pub mod stock_source;
-pub mod stock_material;
+pub mod stock_material; pub mod stock_material_kept;
 pub mod stock_proposal;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;

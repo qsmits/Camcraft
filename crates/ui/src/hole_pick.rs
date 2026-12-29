@@ -57,7 +57,7 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
     };
     match built {
         Ok(command) => {
-            state.history.execute(&state.world, command);
+            state.history.execute(&state.world, command.beside_the_feeds());
             state.doc_version += 1;
             *state.status = said;
         }
@@ -125,7 +125,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         state.refuse_drop(format!("{label}: {why}"));
         return;
     }
-    if !state.page_is_stored(&op) {
+    if !state.page_is_stored() {
         state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
         return;
     }
@@ -192,7 +192,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
         Some((removed, holes.len()))
     };
     let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
-    let clean = stored.as_ref().is_some_and(|op| state.page_is_stored(op));
+    let clean = stored.is_some() && state.page_is_stored();
     if clean && let Some(op) = stored {
         let mut next = op.params.clone();
         let Some((h, count)) = remove_from(&mut next) else { return };

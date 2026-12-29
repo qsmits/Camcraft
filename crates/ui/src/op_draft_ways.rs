@@ -75,7 +75,7 @@ impl State {
             *self.status = format!("copy failed: operation '{name}' was not found");
             return;
         };
-        let Some(operation) = model::operation_of(&self.world, &entity) else {
+        let Some(operation) = model::stored_operation_of(&self.world, &entity) else {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
@@ -87,7 +87,7 @@ impl State {
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
             places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
-            needs_review: meta.needs_review,
+            needs_review: meta.needs_review, open: camcraft_app::open_feeds::of(&self.world, &entity),
         });
         *self.status = format!("copied operation {label}");
     }
@@ -95,6 +95,9 @@ impl State {
     /// At the end of a frame's commands: what was applied is said, also when a
     /// later command had a line of its own.
     pub(crate) fn say_applied_edits(&mut self) {
+        if let Some(lowered) = self.history.take_lowered().filter(|_| self.feedback.is_none()) {
+            *self.status = format!("{} - {lowered}", self.status.as_str());
+        }
         if let Some(line) = self.op_page.dropped_places.take().filter(|line| !self.status.contains(line)) {
             *self.status = format!("{line} - {}", self.status.as_str());
         }

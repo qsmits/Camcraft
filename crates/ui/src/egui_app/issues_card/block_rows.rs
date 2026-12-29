@@ -1,7 +1,8 @@
 //! The Issues rows of an operation that goes under or into the stock block of an
 //! earlier setup with no operation (#9357). The post is not held, so each row is a
 //! note. The words are those of the post
-//! (`camcraft_app::operation::empty_block`).
+//! (`camcraft_app::operation::empty_block`). Also the rows of a setup that runs another
+//! material than its block (#9632, `camcraft_app::stock_material_kept`).
 //!
 //! The read can walk the stock, so it runs once for each change of the document
 //! (the #2238 frame-cost rule in `crates/ui/AGENTS.md`).
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use camcraft_app::operation::empty_block;
 use camcraft_app::posting::GateWarning;
+use camcraft_app::stock_material_kept;
 
 use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
@@ -33,7 +35,7 @@ fn found(state: &State) -> Arc<Vec<GateWarning>> {
         return Arc::clone(found);
     }
     let _span = crate::frame_cost::span("issues_block_rows");
-    let found = Arc::new(empty_block::warnings(&state.world));
+    let found = Arc::new([empty_block::warnings(&state.world), stock_material_kept::warnings(&state.world)].concat());
     *slot = Some((key.0, key.1, Arc::clone(&found)));
     found
 }

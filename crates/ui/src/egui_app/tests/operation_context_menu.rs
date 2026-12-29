@@ -169,7 +169,7 @@ fn saved_cut_recipe_menu_applies_to_stock_and_undoes_in_one_step() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     };
     let mut other = recipe.clone();
     other.name = "Another contour".into();
@@ -238,7 +238,7 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
 
@@ -344,7 +344,7 @@ fn apply_cut_recipe_command_opens_the_kit_window() {
         tool: "EM-0600-4FL".into(),
         material: None,
         params: seed_params(OpType::Contour.ordinal()),
-        spindle_rpm: None,
+        spindle_rpm: None, open_feeds: Default::default(),
     };
     cut_recipe::add(&library, recipe.clone(), false).expect("fixture recipe");
     assert!(kit_window(&h, APPLY_TITLE).is_none(), "closed at the start");
